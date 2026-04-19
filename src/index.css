@@ -1,0 +1,53 @@
+:root {
+  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  
+  --bg-dark: radial-gradient(circle at 10% 20%, rgb(30, 30, 45) 0%, rgb(15, 15, 25) 90%);
+  --bg-light: radial-gradient(circle at 10% 20%, rgb(240, 245, 255) 0%, rgb(220, 230, 245) 90%);
+  
+  --text-dark: rgba(255, 255, 255, 0.87);
+  --text-light: rgba(20, 20, 30, 0.87);
+
+  --panel-dark: rgba(255, 255, 255, 0.05);
+  --panel-light: rgba(255, 255, 255, 0.4);
+
+  --border-dark: rgba(255, 255, 255, 0.1);
+  --border-light: rgba(0, 0, 0, 0.12);
+
+  --btn-secondary-dark: rgba(255, 255, 255, 0.1);
+  --btn-secondary-dark-hover: rgba(255, 255, 255, 0.2);
+
+  --btn-secondary-light: rgba(255, 255, 255, 0.6);
+  --btn-secondary-light-hover: rgba(255, 255, 255, 1);
+
+  --seat-dark: rgba(255, 255, 255, 0.08);
+  --seat-light: rgba(0, 0, 0, 0.05);
+  
+  --seat-hover-light: rgba(0, 0, 0, 0.15);
+  --seat-hover-dark: rgba(255, 255, 255, 0.15);
+
+  --seat-border-light: rgba(0, 0, 0, 0.15);
+  --seat-border-dark: rgba(255, 255, 255, 0.2);
+}
+
+body {
+  margin: 0;
+  display: flex;
+  width: 100vw;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: rgba(0,0,0,0.1); border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: rgba(100,100,100,0.3); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(100,100,100,0.5); }
