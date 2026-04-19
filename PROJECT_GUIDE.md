@@ -1,0 +1,135 @@
+# 교실 자리배치 플래너 (Seat Planner) - 프로젝트 현황
+
+> **GitHub**: https://github.com/sukminpark/seat-planner (Private)  
+> **프로젝트 경로**: `d:\AI_club\자리배치`  
+> **최종 커밋**: `feat: 교실 자리배치 플래너 v1.0`  
+> **마지막 작업일**: 2026-04-20
+
+---
+
+## 기술 스택
+
+| 항목 | 기술 |
+|------|------|
+| 프레임워크 | React + Vite |
+| 스타일링 | Vanilla CSS (CSS Variables 기반 테마) |
+| PDF 생성 | html2canvas + jsPDF |
+| 엑셀 생성 | ExcelJS |
+| 배포 | Vercel (프로덕션 배포 완료) |
+
+## 실행 방법
+
+```bash
+cd d:\AI_club\자리배치
+npm install
+npm run dev
+# 브라우저에서 http://localhost:5173/ 접속
+```
+
+## 배포 방법
+
+```bash
+npx vercel --prod
+```
+
+---
+
+## 주요 기능
+
+### 1. 초기 설정 모달
+- 행/열 수 입력 (기본 5×5)
+- 사진 폴더 선택 (가져온 사진 수 표시)
+- 파일명 전체(확장자 제외)를 이름으로 인식 (예: `31101(홍길동).png` → `31101(홍길동)`)
+
+### 2. 좌석 배치
+- **드래그앤드롭**: 대기 학생 → 좌석, 좌석 → 좌석, 좌석 → 대기 영역
+- **좌석 제외**: 클릭으로 좌석 사용/미사용 토글 (X 표시)
+- **좌석 번호**: 왼쪽 교탁쪽(아래)부터 1번 시작, 위로 증가 후 다음 열로 이동
+
+### 3. 랜덤 배치
+- 학생 리스트와 좌석 리스트 모두 셔플 (완전 무작위)
+- **랜덤 제외 기능**: 개별 체크박스 + `[전체 제외/해제]` 버튼
+- 제외된 학생은 랜덤 배치 대상에서 빠짐
+
+### 4. 내보내기
+- **PDF 저장**: A4 용지, 자리배치+교탁 영역만 캡처, 다크/라이트 배경색 반영
+- **엑셀 내보내기**: 사진 포함 여부 선택 모달
+  - 📸 사진 포함 (.xlsx): 사진+이름+테두리+교탁, 한 페이지 자동 맞춤, 가운데 정렬, 이름 shrinkToFit
+  - 📄 사진 미포함 (.csv): 기존 CSV 방식
+
+### 5. UI/UX
+- **라이트/다크 모드 토글**: CSS Variables 기반 부드러운 전환
+- **사이드바 크기 조절**: 드래그로 대기 영역과 배치 영역 비율 변경 (기본 320px)
+- **Ctrl+스크롤 확대/축소**: 자리배치 영역만 CSS zoom 적용, `safe center`로 상단 잘림 방지
+- **마우스 오버 시 X 버튼**: 배치된 학생 제거 버튼은 hover 시에만 표시
+- **파비콘**: 교실 배치도 컨셉 SVG
+
+---
+
+## 파일 구조
+
+```
+d:\AI_club\자리배치\
+├── index.html              # HTML 진입점 (파비콘, 타이틀)
+├── package.json            # 의존성 (html2canvas, jspdf, exceljs)
+├── vite.config.js          # Vite 설정
+├── public/
+│   ├── favicon.svg         # 커스텀 파비콘
+│   └── icons.svg           # 아이콘 스프라이트
+└── src/
+    ├── main.jsx            # React 진입점
+    ├── App.jsx             # 메인 컴포넌트 (전체 로직)
+    ├── App.css             # 컴포넌트 스타일 (테마 매핑, 레이아웃)
+    └── index.css           # 글로벌 CSS 변수 (라이트/다크 색상 토큰)
+```
+
+### 핵심 파일 역할
+
+| 파일 | 역할 | 주요 내용 |
+|------|------|----------|
+| [App.jsx](file:///d:/AI_club/자리배치/src/App.jsx) | 메인 로직 | 상태 관리, 폴더 선택, 드래그앤드롭, PDF/엑셀 내보내기, 줌, 사이드바 리사이즈 |
+| [App.css](file:///d:/AI_club/자리배치/src/App.css) | 스타일 | 테마 매핑, 글래스모피즘, 레이아웃, 좌석/카드 스타일 |
+| [index.css](file:///d:/AI_club/자리배치/src/index.css) | CSS 변수 | `--bg-dark/light`, `--text-dark/light`, `--btn-secondary-*` 등 색상 토큰 |
+
+---
+
+## 핵심 디자인 결정
+
+### 1. CSS Variables 기반 테마
+- `index.css`에 `--변수명-dark` / `--변수명-light` 쌍으로 정의
+- `App.css`의 `.theme-dark` / `.theme-light` 클래스에서 `--변수명`으로 매핑
+- 컴포넌트에서는 `var(--변수명)`만 사용 → 테마 무관 코드
+
+### 2. 좌석 번호 계산
+```javascript
+// 열(col) 기준 아래→위, 왼쪽→오른쪽
+seatNumber = (seat.id % cols) * rows + (rows - Math.floor(seat.id / cols))
+```
+
+### 3. 엑셀 이미지 레이아웃
+- ExcelJS `tl` + `ext` 방식 (픽셀 직접 지정)
+- `colWidthChars = 11.5` (ExcelJS→Excel 변환 차이 보정)
+- `imgWidthPx = 90`, `imgHeightPt = 85`
+- 학생 셀: 두꺼운 바깥 테두리(medium) + 얇은 안쪽 테두리(thin)
+
+### 4. PDF 캡처 대상
+- `seat-map-container` 전체가 아닌 `grid-wrapper` (`#grid-wrapper-capture`)만 캡처
+- 줌 상태 무관하게 원본 비율로 출력 (캡처 전 `mapScale=1` 설정 후 복원)
+
+---
+
+## 알려진 제한사항
+
+1. **상태 비유지**: 새로고침 시 배치 초기화 (localStorage 미사용)
+2. **사진 가로형 이미지**: `object-fit: cover`로 인해 가로형 사진이 확대 잘림 (의도적 유지)
+3. **ExcelJS 열너비**: ExcelJS와 Excel 간 ~94% 비율 차이 존재 (11.5 설정 → Excel에서 ~10.9 표시)
+
+---
+
+## 향후 작업 제안
+
+- [ ] `localStorage`로 현재 배치 상태 저장/복원
+- [ ] 인쇄 최적화 (라이트/다크 모드별 배경 처리)
+- [ ] 이미지 파일 필터링 (비이미지 파일 제외 로직 강화)
+- [ ] 좌석 번호 커스텀 편집 기능
+- [ ] 반별 설정 저장/불러오기
