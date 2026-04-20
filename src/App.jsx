@@ -2,6 +2,7 @@ import React, { useState, useRef, useCallback } from 'react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 import './App.css';
 
 function App() {
@@ -25,6 +26,7 @@ function App() {
 
   // Feature: Add students via file input
   const fileInputRef = useRef(null);
+  const excelInputRef = useRef(null);
   const nextIdRef = useRef(0);
 
   // Feature: Shuffle animation
@@ -135,6 +137,127 @@ function App() {
     setPendingStudents(prev => [...prev, ...newStudents]);
     // Reset input so selecting the same files again triggers onChange
     if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleExcelUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    try {
+      let buffer = await file.arrayBuffer();
+
+      // JSZip Pre-processing to avoid "Cannot merge already merged cells" crash in ExcelJS
+      try {
+        const zip = await JSZip.loadAsync(buffer);
+        const worksheetFiles = Object.keys(zip.files).filter(name => name.startsWith('xl/worksheets/sheet'));
+        
+        for (const sheetPath of worksheetFiles) {
+          let content = await zip.file(sheetPath).async("string");
+          if (content.includes('<mergeCells')) {
+            const cleanedContent = content.replace(/<mergeCells[^>]*>[\s\S]*?<\/mergeCells>/g, '<mergeCells count="0"/>');
+            zip.file(sheetPath, cleanedContent);
+          }
+        }
+        buffer = await zip.generateAsync({ type: "arraybuffer" });
+      } catch (zipErr) {
+        console.warn("JSZip pre-processing failed:", zipErr);
+      }
+
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(buffer);
+      const worksheet = workbook.getWorksheet(1);
+      if (!worksheet) throw new Error("첫 번째 시트를 찾을 수 없습니다.");
+
+      const images = worksheet.getImages() || [];
+
+      const studentsFound = [];
+      const imagesFound = [];
+
+      // 1. Collect all students with their positions
+      worksheet.eachRow((row, rowNumber) => {
+        row.eachCell((cell, colNumber) => {
+          const val = cell.value;
+          if (val && typeof val === 'string') {
+            const match = val.match(/(\d+)\s*학년\s*(\d+)\s*반\s*(\d+)\s*번\s*(.+)/);
+            if (match) {
+              studentsFound.push({
+                match,
+                row: rowNumber,
+                col: colNumber
+              });
+            }
+          }
+        });
+      });
+
+      // 2. Collect all images with their positions
+      images.forEach(m => {
+        const tl = m.range.tl;
+        const row = (tl.row !== undefined ? tl.row : tl.nativeRow) + 1;
+        const col = (tl.col !== undefined ? tl.col : tl.nativeCol) + 1;
+        imagesFound.push({
+          imageId: m.imageId,
+          row,
+          col
+        });
+      });
+
+      // 3. Sort both lists: Top to Bottom, then Left to Right (Row-major order)
+      const posSort = (a, b) => {
+        if (a.row !== b.row) return a.row - b.row;
+        return a.col - b.col;
+      };
+      
+      studentsFound.sort(posSort);
+      imagesFound.sort(posSort);
+
+      const newStudents = [];
+      const idSet = new Set();
+      
+      // 4. Pair them up sequentially
+      // Since photos are usually placed right before/above the name in the same sequence
+      studentsFound.forEach((s, idx) => {
+        // Find the image that most likely belongs to this student (same sequence index)
+        const imgMsg = imagesFound[idx];
+        if (!imgMsg) return;
+
+        const match = s.match;
+        const grade = match[1];
+        const ban = match[2].padStart(2, '0');
+        const bun = match[3].padStart(2, '0');
+        const studentName = match[4].trim();
+        const studentId = `${grade}${ban}${bun}`;
+        const fullName = `${studentId} ${studentName}`;
+
+        if (idSet.has(fullName)) return;
+        idSet.add(fullName);
+
+        const img = workbook.getImage(imgMsg.imageId);
+        let blobUrl = '';
+        if (img.buffer) {
+          const blob = new Blob([img.buffer], { type: `image/${img.extension}` });
+          blobUrl = URL.createObjectURL(blob);
+        }
+
+        newStudents.push({
+          id: nextIdRef.current++,
+          name: fullName,
+          url: blobUrl,
+          filename: `excel_${studentId}.${img.extension}`
+        });
+      });
+
+      if (newStudents.length > 0) {
+        setPendingStudents(prev => [...prev, ...newStudents]);
+        setFolderStatus(`사진 명렬표 (${newStudents.length}명 가져옴)`);
+      } else {
+        alert("엑셀 파일에서 학생 정보를 찾을 수 없습니다. 형식을 확인해주세요.\n(예: 사진 아래 셀에 '3학년 11반 2번 김경대')");
+      }
+    } catch (err) {
+      alert(`엑셀 파일을 읽는 중 오류가 발생했습니다: ${err.message || err.toString()}`);
+    } finally {
+      if (excelInputRef.current) excelInputRef.current.value = '';
+    }
   };
 
   const handleSetup = () => {
@@ -602,14 +725,23 @@ function App() {
             <h2 className="setup-title">자리 배치 설정</h2>
             
             <div className="input-group" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '0.5rem' }}>
-              <label>사진 폴더 선택</label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                <label htmlFor="folder-upload" className="btn-secondary" style={{ cursor: 'pointer', padding: '0.4em 1em', fontSize: '0.9rem' }}>
-                  폴더 선택
+              <label>학생 정보 가져오기</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.8rem' }}>
+                <label htmlFor="excel-upload" className="btn-secondary excel-upload-btn" style={{ cursor: 'pointer', padding: '0.4em 1em', fontSize: '0.9rem', borderColor: '#4bc0c0', color: '#4bc0c0' }}>
+                  📊 사진 명렬표 (XLS) 업로드
                 </label>
-                <span style={{ fontSize: '0.9rem', opacity: 0.7 }}>
-                  {folderStatus ? folderStatus : "선택된 폴더 없음"}
-                </span>
+                <span style={{ fontSize: '0.85rem', opacity: 0.6 }}>또는</span>
+                <label htmlFor="folder-upload" className="btn-secondary" style={{ cursor: 'pointer', padding: '0.4em 1em', fontSize: '0.9rem' }}>
+                  📁 사진 폴더 선택
+                </label>
+                <input 
+                  id="excel-upload"
+                  type="file" 
+                  accept=".xlsx"
+                  onChange={handleExcelUpload} 
+                  ref={excelInputRef}
+                  style={{ display: 'none' }}
+                />
                 <input 
                   id="folder-upload"
                   type="file" 
@@ -620,6 +752,9 @@ function App() {
                   style={{ display: 'none' }}
                 />
               </div>
+              <span style={{ fontSize: '0.85rem', opacity: 0.7, height: '1.2em' }}>
+                {folderStatus ? folderStatus : ""}
+              </span>
             </div>
             
             <div className="input-group">
@@ -717,6 +852,7 @@ function App() {
               
               <button className="btn-secondary" onClick={() => setSetupComplete(false)} disabled={isShuffling}>설정 다시하기</button>
               <button className="btn-secondary" onClick={resetSeats} style={{borderColor: '#ffb86c', color: '#ffb86c'}} disabled={isShuffling}>배치 초기화</button>
+              <button className="btn-secondary" onClick={() => window.print()} style={{borderColor: '#607d8b', color: '#607d8b'}} disabled={isShuffling}>🖨️ 인쇄</button>
               <button className="btn-secondary" onClick={() => setShowExcelModal(true)} style={{borderColor: '#4bc0c0', color: '#4bc0c0'}} disabled={isShuffling}>엑셀 내보내기</button>
               <button className="btn-secondary" onClick={exportPDF} style={{borderColor: '#ff6384', color: '#ff6384'}} disabled={isShuffling}>PDF 저장</button>
               {preShuffleState && !isShuffling && (

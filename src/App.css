@@ -364,3 +364,45 @@ button:disabled {
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* ===== Print Optimization ===== */
+@media print {
+  /* Override variables for printing */
+  .app-container, .theme-dark, .theme-light {
+    --bg: #ffffff !important;
+    --text: #000000 !important;
+    --panel: #ffffff !important;
+    --border: #cccccc !important;
+    --seat: #f8f9fa !important;
+    --seat-border: #999999 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  /* Hide UI elements not meant for printing */
+  .left-sidebar, .sidebar-resizer, .top-action-bar, .remove-btn, .setup-overlay {
+    display: none !important;
+  }
+
+  /* Expand main board and map to fill the page */
+  .main-board, .seat-map-container {
+    height: auto !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* Prevent page breaks inside the grid */
+  .grid-wrapper {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}
+
+/* ===== Excel Upload Button ===== */
+.excel-upload-btn:hover {
+  background: rgba(75, 192, 192, 0.15) !important;
+  box-shadow: 0 0 12px rgba(75, 192, 192, 0.2) !important;
+}
