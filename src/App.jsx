@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 import ExcelJS from 'exceljs';
@@ -22,6 +22,17 @@ function App() {
   const [mapScale, setMapScale] = useState(1);
   const seatMapRef = React.useRef(null);
   const [showExcelModal, setShowExcelModal] = useState(false);
+
+  // Feature: Add students via file input
+  const fileInputRef = useRef(null);
+  const nextIdRef = useRef(0);
+
+  // Feature: Shuffle animation
+  const [isShuffling, setIsShuffling] = useState(false);
+  const [landedSeatIds, setLandedSeatIds] = useState([]);
+
+  // Feature: Re-shuffle (pre-state snapshot)
+  const [preShuffleState, setPreShuffleState] = useState(null);
 
   // Strip only the extension from the filename
   const parseName = (filename) => {
@@ -96,7 +107,34 @@ function App() {
       };
     });
     
+    nextIdRef.current = loadedStudents.length;
     setPendingStudents(loadedStudents);
+  };
+
+  // Feature 1: Add individual student images from main screen
+  const handleAddStudentFiles = (e) => {
+    const files = Array.from(e.target.files);
+    if (files.length === 0) return;
+    
+    const imageFiles = files.filter(f =>
+      f.type.startsWith('image/') ||
+      f.name.match(/\.(png|jpe?g|gif|webp)$/i)
+    );
+    if (imageFiles.length === 0) return;
+    
+    const newStudents = imageFiles.map((file) => {
+      const id = nextIdRef.current++;
+      return {
+        id,
+        filename: file.name,
+        name: parseName(file.name),
+        url: URL.createObjectURL(file)
+      };
+    });
+    
+    setPendingStudents(prev => [...prev, ...newStudents]);
+    // Reset input so selecting the same files again triggers onChange
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleSetup = () => {
@@ -137,6 +175,7 @@ function App() {
 
   const handleDrop = (e, targetSeatId) => {
     e.preventDefault();
+    if (isShuffling) return;
     const targetSeat = seats.find(s => s.id === targetSeatId);
     if (!targetSeat || targetSeat.excluded) return;
 
@@ -144,6 +183,9 @@ function App() {
     if (!studentIdStr) return;
     const studentId = parseInt(studentIdStr, 10);
     const fromSeatIdStr = e.dataTransfer.getData('fromSeatId');
+
+    // Manual drag clears pre-shuffle state
+    setPreShuffleState(null);
 
     let studentToMove = null;
     
@@ -187,9 +229,13 @@ function App() {
 
   const handleReturnToPending = (e) => {
     e.preventDefault();
+    if (isShuffling) return;
     const fromSeatIdStr = e.dataTransfer.getData('fromSeatId');
     if (!fromSeatIdStr) return; // Not coming from a seat
     const fromSeatId = parseInt(fromSeatIdStr, 10);
+    
+    // Manual drag clears pre-shuffle state
+    setPreShuffleState(null);
     
     const fromSeat = seats.find(s => s.id === fromSeatId);
     if (fromSeat && fromSeat.student) {
@@ -207,34 +253,116 @@ function App() {
     }
   };
 
-  const randomAssign = () => {
-    const availableSeats = seats.filter(s => !s.excluded && !s.student);
-    const studentsToAssign = pendingStudents.filter(s => !excludedStudentIds.includes(s.id));
-    const studentsToKeep = pendingStudents.filter(s => excludedStudentIds.includes(s.id));
+  // Helper: compute a random assignment result without applying it
+  const computeRandomAssignment = useCallback((currentSeats, currentPending) => {
+    const availableSeats = currentSeats.filter(s => !s.excluded && !s.student);
+    const studentsToAssign = currentPending.filter(s => !excludedStudentIds.includes(s.id));
+    const studentsToKeep = currentPending.filter(s => excludedStudentIds.includes(s.id));
     
     // Shuffle students
-    for (let i = studentsToAssign.length - 1; i > 0; i--) {
+    const shuffledStudents = [...studentsToAssign];
+    for (let i = shuffledStudents.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      [studentsToAssign[i], studentsToAssign[j]] = [studentsToAssign[j], studentsToAssign[i]];
+      [shuffledStudents[i], shuffledStudents[j]] = [shuffledStudents[j], shuffledStudents[i]];
     }
 
     // Shuffle available seats
-    for (let i = availableSeats.length - 1; i > 0; i--) {
+    const shuffledSeats = [...availableSeats];
+    for (let i = shuffledSeats.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
-      [availableSeats[i], availableSeats[j]] = [availableSeats[j], availableSeats[i]];
+      [shuffledSeats[i], shuffledSeats[j]] = [shuffledSeats[j], shuffledSeats[i]];
     }
 
-    const newSeats = [...seats];
-    let assignCount = Math.min(availableSeats.length, studentsToAssign.length);
+    const newSeats = currentSeats.map(s => ({ ...s }));
+    const assignCount = Math.min(shuffledSeats.length, shuffledStudents.length);
 
+    const assignedSeatIds = [];
     for (let i = 0; i < assignCount; i++) {
-      const seatIndex = newSeats.findIndex(s => s.id === availableSeats[i].id);
-      newSeats[seatIndex].student = studentsToAssign[i];
+      const seatIndex = newSeats.findIndex(s => s.id === shuffledSeats[i].id);
+      newSeats[seatIndex] = { ...newSeats[seatIndex], student: shuffledStudents[i] };
+      assignedSeatIds.push(shuffledSeats[i].id);
     }
 
-    setSeats(newSeats);
-    setPendingStudents([...studentsToKeep, ...studentsToAssign.slice(assignCount)]);
-  };
+    const newPending = [...studentsToKeep, ...shuffledStudents.slice(assignCount)];
+    return { seats: newSeats, pending: newPending, assignedSeatIds };
+  }, [excludedStudentIds]);
+
+  const randomAssign = useCallback(() => {
+    if (isShuffling) return;
+    
+    // Save current state for re-shuffle
+    setPreShuffleState({
+      seats: seats.map(s => ({ ...s })),
+      pendingStudents: [...pendingStudents]
+    });
+
+    // Compute the final result
+    const finalResult = computeRandomAssignment(seats, pendingStudents);
+
+    // Start shuffle animation
+    setIsShuffling(true);
+    setLandedSeatIds([]);
+
+    const shuffleRounds = 5;
+    const intervalMs = 250;
+    let round = 0;
+
+    const timer = setInterval(() => {
+      round++;
+      if (round < shuffleRounds) {
+        // Generate a random visual preview (not the real result)
+        const preview = computeRandomAssignment(seats, pendingStudents);
+        setSeats(preview.seats);
+        setPendingStudents(preview.pending);
+      } else {
+        // Final round: apply real result
+        clearInterval(timer);
+        setSeats(finalResult.seats);
+        setPendingStudents(finalResult.pending);
+        setLandedSeatIds(finalResult.assignedSeatIds);
+        setIsShuffling(false);
+
+        // Clear landed class after animation
+        setTimeout(() => setLandedSeatIds([]), 600);
+      }
+    }, intervalMs);
+  }, [isShuffling, seats, pendingStudents, computeRandomAssignment]);
+
+  // Feature 3: Re-shuffle from saved state
+  const reShuffle = useCallback(() => {
+    if (isShuffling || !preShuffleState) return;
+
+    const savedSeats = preShuffleState.seats.map(s => ({ ...s }));
+    const savedPending = [...preShuffleState.pendingStudents];
+
+    // Compute the final result from saved state
+    const finalResult = computeRandomAssignment(savedSeats, savedPending);
+
+    // Start shuffle animation
+    setIsShuffling(true);
+    setLandedSeatIds([]);
+
+    const shuffleRounds = 5;
+    const intervalMs = 250;
+    let round = 0;
+
+    const timer = setInterval(() => {
+      round++;
+      if (round < shuffleRounds) {
+        const preview = computeRandomAssignment(savedSeats, savedPending);
+        setSeats(preview.seats);
+        setPendingStudents(preview.pending);
+      } else {
+        clearInterval(timer);
+        setSeats(finalResult.seats);
+        setPendingStudents(finalResult.pending);
+        setLandedSeatIds(finalResult.assignedSeatIds);
+        setIsShuffling(false);
+
+        setTimeout(() => setLandedSeatIds([]), 600);
+      }
+    }, intervalMs);
+  }, [isShuffling, preShuffleState, computeRandomAssignment]);
 
   const toggleStudentExclude = (id, e) => {
     if (e) e.stopPropagation();
@@ -261,6 +389,7 @@ function App() {
     const studentsInSeats = seats.filter(s => s.student).map(s => s.student);
     setPendingStudents(prev => [...prev, ...studentsInSeats]);
     setSeats(prev => prev.map(s => ({ ...s, student: null })));
+    setPreShuffleState(null);
   };
 
   const exportPDF = async () => {
@@ -513,13 +642,32 @@ function App() {
           <div className="glass-panel left-sidebar" style={{ width: sidebarWidth, minWidth: sidebarWidth }}>
             <div className="sidebar-header">
               <span className="sidebar-title">대기 학생 ({pendingStudents.length}명)</span>
-              <button 
-                className="btn-secondary" 
-                onClick={toggleAllExclude} 
-                style={{ fontSize: '0.9rem', padding: '0.5em 1em', borderColor: '#bd93f9', color: theme === 'dark' ? '#bd93f9' : '#8e44ad' }}
-              >
-                전체 제외/해제
-              </button>
+              <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <button
+                  className="btn-secondary add-student-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="학생 이미지 추가"
+                  disabled={isShuffling}
+                >
+                  ➕ 학생 추가
+                </button>
+                <button 
+                  className="btn-secondary" 
+                  onClick={toggleAllExclude} 
+                  style={{ fontSize: '0.9rem', padding: '0.5em 1em', borderColor: '#bd93f9', color: theme === 'dark' ? '#bd93f9' : '#8e44ad' }}
+                  disabled={isShuffling}
+                >
+                  전체 제외/해제
+                </button>
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/*"
+                onChange={handleAddStudentFiles}
+                style={{ display: 'none' }}
+              />
             </div>
             
             <div 
@@ -531,7 +679,7 @@ function App() {
                 <div 
                   key={student.id} 
                   className={`glass-panel student-card ${excludedStudentIds.includes(student.id) ? 'excluded-student' : ''}`}
-                  draggable
+                  draggable={!isShuffling}
                   onDragStart={(e) => handleDragStart(e, student)}
                 >
                   <img src={getImageUrl(student)} alt={student.name} className="student-photo" draggable="false" />
@@ -563,15 +711,29 @@ function App() {
           {/* Right Content Area for Actions & Map */}
           <div className="right-content">
             <div className="glass-panel top-action-bar">
-              <button className="btn-secondary" onClick={toggleTheme} style={{marginRight: 'auto'}}>
+              <button className="btn-secondary" onClick={toggleTheme} style={{marginRight: 'auto'}} disabled={isShuffling}>
                 {theme === 'dark' ? '☀️ 라이트 모드' : '🌙 다크 모드'}
               </button>
               
-              <button className="btn-secondary" onClick={() => setSetupComplete(false)}>설정 다시하기</button>
-              <button className="btn-secondary" onClick={resetSeats} style={{borderColor: '#ffb86c', color: '#ffb86c'}}>배치 초기화</button>
-              <button className="btn-secondary" onClick={() => setShowExcelModal(true)} style={{borderColor: '#4bc0c0', color: '#4bc0c0'}}>엑셀 내보내기</button>
-              <button className="btn-secondary" onClick={exportPDF} style={{borderColor: '#ff6384', color: '#ff6384'}}>PDF 저장</button>
-              <button className="primary-btn" style={{marginTop: 0, padding: '0.6em 1.2em'}} onClick={randomAssign}>랜덤 배치</button>
+              <button className="btn-secondary" onClick={() => setSetupComplete(false)} disabled={isShuffling}>설정 다시하기</button>
+              <button className="btn-secondary" onClick={resetSeats} style={{borderColor: '#ffb86c', color: '#ffb86c'}} disabled={isShuffling}>배치 초기화</button>
+              <button className="btn-secondary" onClick={() => setShowExcelModal(true)} style={{borderColor: '#4bc0c0', color: '#4bc0c0'}} disabled={isShuffling}>엑셀 내보내기</button>
+              <button className="btn-secondary" onClick={exportPDF} style={{borderColor: '#ff6384', color: '#ff6384'}} disabled={isShuffling}>PDF 저장</button>
+              {preShuffleState && !isShuffling && (
+                <button className="primary-btn reshuffle-btn" onClick={reShuffle} style={{marginTop: 0, padding: '0.6em 1.2em'}}>
+                  🔄 재배치
+                </button>
+              )}
+              {(() => {
+                const hasAssignableStudents = pendingStudents.some(s => !excludedStudentIds.includes(s.id));
+                const hasEmptySeats = seats.some(s => !s.excluded && !s.student);
+                const canRandom = hasAssignableStudents && hasEmptySeats && !isShuffling;
+                return (
+                  <button className="primary-btn" style={{marginTop: 0, padding: '0.6em 1.2em'}} onClick={randomAssign} disabled={!canRandom}>
+                    {isShuffling ? '배치 중...' : '랜덤 배치'}
+                  </button>
+                );
+              })()}
             </div>
 
             <div className="seat-map-container" id="seat-map-capture" ref={seatMapRef}>
@@ -583,11 +745,21 @@ function App() {
                     gridTemplateRows: `repeat(${rows}, 1fr)`
                   }}
                 >
-                  {seats.map(seat => (
+                  {seats.map(seat => {
+                    const isLanded = landedSeatIds.includes(seat.id);
+                    const seatClass = [
+                      'glass-panel seat',
+                      seat.excluded ? 'excluded' : '',
+                      seat.student ? 'filled' : '',
+                      isShuffling && seat.student ? 'shuffling' : '',
+                      isLanded ? 'landed' : ''
+                    ].filter(Boolean).join(' ');
+                    
+                    return (
                     <div 
                       key={seat.id} 
-                      className={`glass-panel seat ${seat.excluded ? 'excluded' : ''} ${seat.student ? 'filled' : ''}`}
-                      onClick={() => toggleExclude(seat.id)}
+                      className={seatClass}
+                      onClick={() => !isShuffling && toggleExclude(seat.id)}
                       onDragOver={handleDragOver}
                       onDrop={(e) => handleDrop(e, seat.id)}
                     >
@@ -601,7 +773,7 @@ function App() {
                         <div 
                           className="student-card" 
                           style={{border: 'none', background: 'transparent', boxShadow: 'none', padding: 0}}
-                          draggable
+                          draggable={!isShuffling}
                           onDragStart={(e) => {
                             e.stopPropagation();
                             handleDragStart(e, seat.student, seat.id);
@@ -621,7 +793,7 @@ function App() {
                         </div>
                       )}
                     </div>
-                  ))}
+                  );})}
                 </div>
                 
                 <div className="glass-panel teacher-desk">교 탁</div>
