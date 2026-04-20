@@ -1,16 +1,27 @@
-# React + Vite
+# 교실 자리배치 플래너 (Seat Planner)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+교실 자리배치를 효율적으로 관리하고 시각화할 수 있는 웹 기반 도구입니다.
 
-Currently, two official plugins are available:
+## 주요 기능
+- **사진 명렬표 파싱**: 엑셀(XLSX) 파일에서 학생 이름과 사진을 자동으로 추출 및 매칭
+- **드래그 앤 드롭**: 직관적인 인터페이스로 학생 자리 배치 및 이동
+- **랜덤 배치**: 셔플 애니메이션과 함께 무작위 자리 배치 (특정 학생 제외 가능)
+- **내보내기**: 
+  - 📸 **엑셀 (.xlsx)**: 사진을 포함한 A4 Portrait 규격의 고품질 좌석표 생성
+  - 📄 **PDF**: 현재 배치 상태를 그대로 캡처하여 저장
+  - 🖨️ **인쇄**: 출력 최적화된 @media print 스타일 적용
+- **다크 모드**: 시력 보호를 위한 부드러운 다크 테마 지원
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## 기술 스택
+- **Frontend**: React + Vite
+- **Libraries**: ExcelJS, jsPDF, html2canvas, JSZip
+- **Deployment**: Vercel
 
-## React Compiler
+## 개발 환경 설정
+```bash
+npm install
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## 라이선스
+개인 및 교육용으로 자유롭게 사용 가능합니다.

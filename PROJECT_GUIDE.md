@@ -2,7 +2,7 @@
 
 > **GitHub**: https://github.com/sukminpark/seat-planner (Private)  
 > **프로젝트 경로**: `d:\AI_club\자리배치`  
-> **최종 커밋**: `feat: 학생 추가 UI + 랜덤 배치 애니메이션 + 재배치 버튼`  
+> **최종 커밋**: `feat: robust excel student list upload, print optimization, and UI polish`  
 > **마지막 작업일**: 2026-04-20
 
 ---
@@ -13,8 +13,8 @@
 |------|------|
 | 프레임워크 | React + Vite |
 | 스타일링 | Vanilla CSS (CSS Variables 기반 테마) |
-| PDF 생성 | html2canvas + jsPDF |
-| 엑셀 생성 | ExcelJS |
+| PDF/Excel 생성 | html2canvas + jsPDF + ExcelJS |
+| 엑셀 전처리 | JSZip |
 | 배포 | Vercel (프로덕션 배포 완료) |
 
 ## 실행 방법
@@ -72,6 +72,16 @@ npx vercel --prod
 - **마우스 오버 시 X 버튼**: 배치된 학생 제거 버튼은 hover 시에만 표시
 - **파비콘**: 교실 배치도 컨셉 SVG
 
+### 7. 사진 명렬표(XLS) 업로드
+- **순서 기반 매칭(Sort & Pair)**: 엑셀 내 사진과 텍스트(3학년 11반...)를 각각 추출하여 물리적 배치 순서(Top-to-Bottom, Left-to-Right)대로 일대일 매칭
+- **JSZip 전처리**: ExcelJS의 병합 셀 로딩 버그를 방지하기 위해 파일 로드 전 XML에서 `mergeCells` 메타데이터를 제거
+- **유연한 파싱**: 엑셀 형식이나 병합 상태에 관계없이 시각적인 순서만 맞으면 23명 학생 정보를 정확히 추출 가능
+
+### 8. 인쇄(Print) 기능
+- **전용 인쇄 버튼**: 상단 액션 바에 `🖨️ 인쇄` 버튼 배치 (window.print() 호출)
+- **인쇄 최적화 (CSS)**: `@media print`를 통해 다크 모드와 무관하게 항상 흰색 배경으로 출력, 불필요한 UI 숨김, A4 용지 너비에 맞춰 자동 확장
+- **PDF 저장**: 인쇄 버튼과 별도로 `PDF 저장` 기능 유지 (html2canvas 기반)
+
 ---
 
 ## 파일 구조
@@ -118,26 +128,31 @@ seatNumber = (seat.id % cols) * rows + (rows - Math.floor(seat.id / cols))
 - ExcelJS `tl` + `ext` 방식 (픽셀 직접 지정)
 - `colWidthChars = 11.5` (ExcelJS→Excel 변환 차이 보정)
 - `imgWidthPx = 90`, `imgHeightPt = 85`
-- 학생 셀: 두꺼운 바깥 테두리(medium) + 얇은 안쪽 테두리(thin)
+- 학생 셀: 가는 테두리(thin) + 얇은 안쪽 테두리(thin)
+- 용지 설정: A4, 세로방향(Portrait)
+- 학생 간 간격: 행간(height: 16), 열간(width: 3.0) - 기존 대비 2배 확대
 
 ### 4. PDF 캡처 대상
 - `seat-map-container` 전체가 아닌 `grid-wrapper` (`#grid-wrapper-capture`)만 캡처
 - 줌 상태 무관하게 원본 비율로 출력 (캡처 전 `mapScale=1` 설정 후 복원)
+
+### 5. 사진 명렬표 매칭 로직 (Sort & Pair)
+- 엑셀 내 학생 정보(`match(/(\d+)학년 (\d+)반 (\d+)번 (.+)/)`)와 이미지 리스트를 각각 수집
+- `posSort`: `row` 우선, 같으면 `col` 순으로 정렬 (약간의 행 오차 무시 로직 포함 가능)
+- 정렬된 두 리스트를 인덱스 순서대로 1:1 매칭하여 `newStudents` 생성
 
 ---
 
 ## 알려진 제한사항
 
 1. **상태 비유지**: 새로고침 시 배치 초기화 (localStorage 미사용)
-2. **사진 가로형 이미지**: `object-fit: cover`로 인해 가로형 사진이 확대 잘림 (의도적 유지)
-3. **ExcelJS 열너비**: ExcelJS와 Excel 간 ~94% 비율 차이 존재 (11.5 설정 → Excel에서 ~10.9 표시)
+2. **사진 가로형 이미지**: `object-fit: cover`로 인해 가로형 사진이 확대 잘림 (이도적 유지)
 
 ---
 
 ## 향후 작업 제안
 
 - [ ] `localStorage`로 현재 배치 상태 저장/복원
-- [ ] 인쇄 최적화 (라이트/다크 모드별 배경 처리)
 - [ ] 이미지 파일 필터링 (비이미지 파일 제외 로직 강화)
 - [ ] 좌석 번호 커스텀 편집 기능
 - [ ] 반별 설정 저장/불러오기

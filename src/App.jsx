@@ -611,6 +611,8 @@ function App() {
     
     // 인쇄: 한 페이지에 맞춤 + 가운데 정렬
     ws.pageSetup = {
+      paperSize: 9, // A4
+      orientation: 'portrait',
       fitToPage: true,
       fitToWidth: 1,
       fitToHeight: 1,
@@ -618,7 +620,7 @@ function App() {
       verticalCentered: true,
     };
     
-    const thickBorder = { style: 'medium', color: { argb: 'FF000000' } };
+    const thickBorder = { style: 'thin', color: { argb: 'FF000000' } };
     const thinBorder = { style: 'thin', color: { argb: 'FF999999' } };
     
     for (let r = 0; r < rows; r++) {
@@ -627,7 +629,7 @@ function App() {
       const excelSepRow = r * 3 + 3;
       ws.getRow(excelImgRow).height = imgHeightPt;
       ws.getRow(excelNameRow).height = nameRowH;
-      if (r < rows - 1) ws.getRow(excelSepRow).height = 8;
+      if (r < rows - 1) ws.getRow(excelSepRow).height = 16;
       
       for (let c = 0; c < cols; c++) {
         const seatIndex = r * cols + c;
@@ -637,7 +639,7 @@ function App() {
         
         if (r === 0) {
           ws.getColumn(excelCol).width = colWidthChars;
-          if (c < cols - 1) ws.getColumn(excelSepCol).width = 1.5;
+          if (c < cols - 1) ws.getColumn(excelSepCol).width = 3.0;
         }
         
         // 사진 셀 테두리 (위쪽 두꺼움, 좌우 두꺼움, 아래 얇음)
