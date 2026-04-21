@@ -118,18 +118,18 @@ function App() {
     const extractedFolderName = folderPath ? folderPath.split('/')[0] : `폴더`;
     setFolderStatus(`${extractedFolderName} (사진 ${imageFiles.length}장 가져옴)`);
     
-    const loadedStudents = imageFiles.map((file, index) => {
+    const loadedStudents = imageFiles.map((file) => {
       const filename = file.name;
       const name = parseName(filename);
+      const id = nextIdRef.current++;
       return {
-        id: index,
+        id,
         filename,
         name,
         url: URL.createObjectURL(file)
       };
     });
     
-    nextIdRef.current = loadedStudents.length;
     setPendingStudents(loadedStudents);
   };
 
