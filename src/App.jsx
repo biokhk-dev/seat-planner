@@ -14,6 +14,7 @@ function App() {
   const [folderStatus, setFolderStatus] = useState("");
   const [excludedStudentIds, setExcludedStudentIds] = useState([]);
   const [theme, setTheme] = useState('dark');
+  const [photoRatio, setPhotoRatio] = useState('3:4');
   
   // Layout states
   const [sidebarWidth, setSidebarWidth] = useState(320);
@@ -39,6 +40,25 @@ function App() {
   // Strip only the extension from the filename
   const parseName = (filename) => {
     return filename.split('.').slice(0, -1).join('.');
+  };
+
+  const getPhotoStyle = (baseWidth) => {
+    const w = baseWidth;
+    const h = Math.round(w * 4 / 3);
+    if (photoRatio === '3:4') {
+      return { width: `${w}px`, height: `${h}px`, objectFit: 'cover' };
+    } else {
+      return { maxWidth: `${w}px`, maxHeight: `${h}px`, objectFit: 'contain', background: 'transparent' };
+    }
+  };
+
+  const getImageOriginalDimensions = (url) => {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      img.onerror = () => resolve({ width: 0, height: 0 });
+      img.src = url;
+    });
   };
 
   const toggleTheme = () => {
@@ -675,10 +695,29 @@ function App() {
             const ext = seat.student.filename.split('.').pop().toLowerCase();
             const imgType = (ext === 'png') ? 'png' : 'jpeg';
             
+            let finalWidth = imgWidthPx;
+            let finalHeight = imgHeightPx;
+            
+            if (photoRatio === 'original') {
+              const dimensions = await getImageOriginalDimensions(imgUrl);
+              if (dimensions.width > 0 && dimensions.height > 0) {
+                const ratio = dimensions.height / dimensions.width;
+                finalHeight = finalWidth * ratio;
+                if (finalHeight > imgHeightPx) {
+                   finalHeight = imgHeightPx;
+                   finalWidth = finalHeight / ratio;
+                }
+              }
+            } else {
+              // 3:4 ratio limit within cell
+              finalWidth = 75;
+              finalHeight = 100;
+            }
+            
             const imageId = wb.addImage({ buffer: arrayBuf, extension: imgType });
             ws.addImage(imageId, {
               tl: { col: (c * 2) + 0.05, row: (r * 3) + 0.05 },
-              ext: { width: imgWidthPx, height: imgHeightPx },
+              ext: { width: finalWidth, height: finalHeight },
               editAs: 'oneCell',
             });
           } catch (e) {
@@ -760,6 +799,26 @@ function App() {
             </div>
             
             <div className="input-group">
+              <label>사진 비율</label>
+              <select 
+                value={photoRatio} 
+                onChange={e => setPhotoRatio(e.target.value)}
+                style={{
+                  background: 'var(--btn-sec)',
+                  color: 'var(--text)',
+                  border: '1px solid var(--border)',
+                  padding: '0.4rem',
+                  borderRadius: '6px',
+                  fontSize: '1rem',
+                  outline: 'none'
+                }}
+              >
+                <option value="3:4">3:4 고정</option>
+                <option value="original">원본 비율 유지</option>
+              </select>
+            </div>
+            
+            <div className="input-group">
               <label>열 (가로 칸 수)</label>
               <input type="number" min="1" max="15" value={cols} onChange={e => setCols(parseInt(e.target.value) || 1)} />
             </div>
@@ -768,6 +827,7 @@ function App() {
               <input type="number" min="1" max="15" value={rows} onChange={e => setRows(parseInt(e.target.value) || 1)} />
             </div>
             <button className="primary-btn" onClick={handleSetup}>배치 시작</button>
+
           </div>
         </div>
       )}
@@ -819,7 +879,7 @@ function App() {
                   draggable={!isShuffling}
                   onDragStart={(e) => handleDragStart(e, student)}
                 >
-                  <img src={getImageUrl(student)} alt={student.name} className="student-photo" draggable="false" />
+                  <img src={getImageUrl(student)} alt={student.name} className="student-photo" draggable="false" style={getPhotoStyle(50)} />
                   <span className="student-name" title={student.name}>{student.name}</span>
                   <div 
                     className="exclude-toggle" 
@@ -917,7 +977,7 @@ function App() {
                             handleDragStart(e, seat.student, seat.id);
                           }}
                         >
-                           <img src={getImageUrl(seat.student)} alt={seat.student.name} className="student-photo" draggable="false" style={{width: '45px', height: '45px'}} />
+                           <img src={getImageUrl(seat.student)} alt={seat.student.name} className="student-photo" draggable="false" style={getPhotoStyle(45)} />
                            <span className="student-name" style={{fontSize: '0.75rem', width: '70px'}}>{seat.student.name}</span>
                            <button 
                               className="remove-btn" 
