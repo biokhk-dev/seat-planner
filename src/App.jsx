@@ -46,7 +46,7 @@ function App() {
     const w = baseWidth;
     const h = Math.round(w * 4 / 3);
     if (photoRatio === '3:4') {
-      return { width: `${w}px`, height: `${h}px`, objectFit: 'cover' };
+      return { width: `${w}px`, height: `${h}px`, objectFit: 'fill', backgroundColor: 'var(--panel)' };
     } else {
       return { maxWidth: `${w}px`, maxHeight: `${h}px`, objectFit: 'contain', background: 'transparent' };
     }
@@ -396,6 +396,12 @@ function App() {
     }
   };
 
+  const deletePendingStudent = (e, studentId) => {
+    e.stopPropagation();
+    setPendingStudents(prev => prev.filter(s => s.id !== studentId));
+    setExcludedStudentIds(prev => prev.filter(id => id !== studentId));
+  };
+
   // Helper: compute a random assignment result without applying it
   const computeRandomAssignment = useCallback((currentSeats, currentPending) => {
     const availableSeats = currentSeats.filter(s => !s.excluded && !s.student);
@@ -625,8 +631,12 @@ function App() {
     
     const colWidthChars = 11.5; // ExcelJS→Excel 변환 차이 보정
     const imgWidthPx = 90;
-    const imgHeightPt = 85;
-    const imgHeightPx = imgHeightPt * 1.33 - 6;
+    
+    // 3:4 비율일 경우 셀 높이를 늘려서 90x120(3:4) 크기를 만듦
+    const isFixed34 = photoRatio === '3:4';
+    const imgHeightPt = isFixed34 ? 95 : 85; 
+    const imgHeightPx = isFixed34 ? 120 : Math.round(imgHeightPt * 1.33 - 6);
+    
     const nameRowH = 22;
     
     // 인쇄: 한 페이지에 맞춤 + 가운데 정렬
@@ -697,21 +707,47 @@ function App() {
             
             let finalWidth = imgWidthPx;
             let finalHeight = imgHeightPx;
+            let targetRatio = 0;
+            let boundingW = 0;
+            let boundingH = 0;
+            
+            const dimensions = await getImageOriginalDimensions(imgUrl);
+            const validImage = dimensions.width > 0 && dimensions.height > 0;
+            const imgRatio = validImage ? dimensions.height / dimensions.width : 1.33;
             
             if (photoRatio === 'original') {
-              const dimensions = await getImageOriginalDimensions(imgUrl);
-              if (dimensions.width > 0 && dimensions.height > 0) {
-                const ratio = dimensions.height / dimensions.width;
-                finalHeight = finalWidth * ratio;
-                if (finalHeight > imgHeightPx) {
-                   finalHeight = imgHeightPx;
-                   finalWidth = finalHeight / ratio;
+              boundingW = imgWidthPx;
+              boundingH = imgHeightPx;
+              
+              if (validImage) {
+                finalHeight = boundingW * imgRatio;
+                finalWidth = boundingW;
+                if (finalHeight > boundingH) {
+                   finalHeight = boundingH;
+                   finalWidth = finalHeight / imgRatio;
                 }
+              } else {
+                finalWidth = boundingW;
+                finalHeight = boundingW * 1.33;
               }
             } else {
-              // 3:4 ratio limit within cell
-              finalWidth = 75;
-              finalHeight = 100;
+              // Fixed 3:4 stretches to fill the 3:4 cell uniformly
+              finalWidth = imgWidthPx;
+              finalHeight = imgHeightPx;
+            }
+            
+            // Center the image within the bounding box
+            const boxColStart = (c * 2) + 0.05;
+            const boxRowStart = (r * 3) + 0.05;
+            
+            let offsetX = 0;
+            let offsetY = 0;
+            
+            if (photoRatio === '3:4') {
+              // We need to calculate pixel to column/row width ratio approximately,
+              // but since tl and ext mix points/cols and pixels, it's safer to just let it align top-left if we can't reliably center in ExcelJS.
+              // However, we can approximate centering if needed. For now, top-left is safest within the bounding box.
+              // Let's at least scale correctly.
             }
             
             const imageId = wb.addImage({ buffer: arrayBuf, extension: imgType });
@@ -801,6 +837,7 @@ function App() {
             <div className="input-group">
               <label>사진 비율</label>
               <select 
+                className="photo-ratio-select"
                 value={photoRatio} 
                 onChange={e => setPhotoRatio(e.target.value)}
                 style={{
@@ -813,8 +850,8 @@ function App() {
                   outline: 'none'
                 }}
               >
-                <option value="3:4">3:4 고정</option>
-                <option value="original">원본 비율 유지</option>
+                <option value="3:4" style={{ background: '#333', color: '#fff' }}>3:4 고정</option>
+                <option value="original" style={{ background: '#333', color: '#fff' }}>원본 비율 유지</option>
               </select>
             </div>
             
@@ -894,6 +931,15 @@ function App() {
                     />
                     <label htmlFor={`exc-${student.id}`}>랜덤제외</label>
                   </div>
+                  <button 
+                      className="remove-btn" 
+                      onClick={(e) => deletePendingStudent(e, student.id)} 
+                      onPointerDown={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      title="학생 완전 삭제"
+                  >
+                      x
+                  </button>
                 </div>
               ))}
               {pendingStudents.length === 0 && <span style={{ opacity: 0.5, margin: 'auto', fontSize: '0.9rem' }}>대기 학생 없음</span>}

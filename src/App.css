@@ -395,10 +395,11 @@ button:disabled {
     margin: 0 !important;
   }
 
-  /* Prevent page breaks inside the grid */
+  /* Prevent page breaks inside the grid and enlarge it */
   .grid-wrapper {
     page-break-inside: avoid;
     break-inside: avoid;
+    zoom: 1.35 !important;
   }
 }
 
