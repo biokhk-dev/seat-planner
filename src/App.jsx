@@ -15,6 +15,7 @@ function App() {
   const [excludedStudentIds, setExcludedStudentIds] = useState([]);
   const [theme, setTheme] = useState('dark');
   const [photoRatio, setPhotoRatio] = useState('3:4');
+  const [viewMode, setViewMode] = useState('teacher'); // 'teacher' | 'student'
   
   // Layout states
   const [sidebarWidth, setSidebarWidth] = useState(320);
@@ -594,17 +595,62 @@ function App() {
     }, 100);
   };
 
+  const handlePrint = () => {
+    const gridWrapper = document.getElementById('grid-wrapper-capture');
+    if (!gridWrapper) { window.print(); return; }
+
+    // Save original inline zoom (the interactive mapScale)
+    const originalZoom = gridWrapper.style.zoom;
+
+    // Temporarily set zoom to 1 to measure natural content size
+    gridWrapper.style.zoom = '1';
+
+    // Force layout recalculation
+    const rect = gridWrapper.getBoundingClientRect();
+
+    // A4 printable area with 10mm margins: 190mm × 277mm
+    // Convert to px at 96 DPI: 1mm = 96/25.4 px
+    const pxPerMm = 96 / 25.4;
+    const pageW = 190 * pxPerMm;  // ~718px
+    const pageH = 277 * pxPerMm;  // ~1047px
+
+    const scaleX = pageW / rect.width;
+    const scaleY = pageH / rect.height;
+    const printZoom = Math.min(scaleX, scaleY, 2.5); // fit to page, cap at 2.5x
+
+    // Apply print zoom as inline style
+    gridWrapper.style.zoom = printZoom;
+
+    // Use setTimeout to let the browser apply the zoom before printing
+    setTimeout(() => {
+      window.print();
+      // Restore original zoom after print dialog closes
+      gridWrapper.style.zoom = originalZoom;
+    }, 100);
+  };
+
   const exportExcel = async (withPhotos) => {
     setShowExcelModal(false);
     
+    const exportSeats = viewMode === 'student' ? [...seats].reverse() : seats;
+
     if (!withPhotos) {
       // 사진 미포함: 기존 CSV 방식
       const csvRows = [];
+      const deskColIdx = Math.floor((cols * 2 - 1) / 2);
+      
+      if (viewMode === 'student') {
+        const deskRowData = Array((cols * 2) - 1).fill("");
+        deskRowData[deskColIdx] = "교 탁";
+        csvRows.push(deskRowData.join(","));
+        csvRows.push(Array((cols * 2) - 1).fill("").join(","));
+      }
+
       for (let r = 0; r < rows; r++) {
         const rowData = [];
         for (let c = 0; c < cols; c++) {
           const seatIndex = r * cols + c;
-          const seat = seats[seatIndex];
+          const seat = exportSeats[seatIndex];
           if (seat.excluded) rowData.push("제외");
           else if (seat.student) rowData.push(seat.student.name);
           else rowData.push("빈자리");
@@ -614,6 +660,13 @@ function App() {
         if (r < rows - 1) {
           csvRows.push(Array((cols * 2) - 1).fill("").join(","));
         }
+      }
+      
+      if (viewMode === 'teacher') {
+        csvRows.push(Array((cols * 2) - 1).fill("").join(","));
+        const deskRowData = Array((cols * 2) - 1).fill("");
+        deskRowData[deskColIdx] = "교 탁";
+        csvRows.push(deskRowData.join(","));
       }
       const csvContent = "\uFEFF" + csvRows.join("\n");
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -653,17 +706,20 @@ function App() {
     const thickBorder = { style: 'thin', color: { argb: 'FF000000' } };
     const thinBorder = { style: 'thin', color: { argb: 'FF999999' } };
     
+    // 학생 뷰일 때 교탁이 1행이므로 학생들은 3행부터 시작하여 빈 행(2행)을 둡니다.
+    const startExcelRow = viewMode === 'student' ? 3 : 1;
+
     for (let r = 0; r < rows; r++) {
-      const excelImgRow = r * 3 + 1;
-      const excelNameRow = r * 3 + 2;
-      const excelSepRow = r * 3 + 3;
+      const excelImgRow = startExcelRow + r * 3;
+      const excelNameRow = startExcelRow + r * 3 + 1;
+      const excelSepRow = startExcelRow + r * 3 + 2;
       ws.getRow(excelImgRow).height = imgHeightPt;
       ws.getRow(excelNameRow).height = nameRowH;
       if (r < rows - 1) ws.getRow(excelSepRow).height = 16;
       
       for (let c = 0; c < cols; c++) {
         const seatIndex = r * cols + c;
-        const seat = seats[seatIndex];
+        const seat = exportSeats[seatIndex];
         const excelCol = c * 2 + 1;
         const excelSepCol = c * 2 + 2;
         
@@ -752,7 +808,7 @@ function App() {
             
             const imageId = wb.addImage({ buffer: arrayBuf, extension: imgType });
             ws.addImage(imageId, {
-              tl: { col: (c * 2) + 0.05, row: (r * 3) + 0.05 },
+              tl: { col: (c * 2) + 0.05, row: (excelImgRow - 1) + 0.05 },
               ext: { width: finalWidth, height: finalHeight },
               editAs: 'oneCell',
             });
@@ -767,7 +823,7 @@ function App() {
     }
     
     // 교탁 행 추가
-    const deskRow = rows * 3 + 1;
+    const deskRow = viewMode === 'student' ? 1 : startExcelRow + rows * 3;
     ws.getRow(deskRow).height = 30;
     const deskStartCol = 1;
     const deskEndCol = cols * 2 - 1;
@@ -958,9 +1014,18 @@ function App() {
                 {theme === 'dark' ? '☀️ 라이트 모드' : '🌙 다크 모드'}
               </button>
               
+              <button 
+                className="btn-secondary" 
+                onClick={() => setViewMode(v => v === 'teacher' ? 'student' : 'teacher')} 
+                disabled={isShuffling}
+                style={{borderColor: '#8e44ad', color: theme === 'dark' ? '#bd93f9' : '#8e44ad'}}
+              >
+                {viewMode === 'teacher' ? '👨‍🏫 교사 뷰' : '🧑‍🎓 학생 뷰'}
+              </button>
+
               <button className="btn-secondary" onClick={() => setSetupComplete(false)} disabled={isShuffling}>설정 다시하기</button>
               <button className="btn-secondary" onClick={resetSeats} style={{borderColor: '#ffb86c', color: '#ffb86c'}} disabled={isShuffling}>배치 초기화</button>
-              <button className="btn-secondary" onClick={() => window.print()} style={{borderColor: '#607d8b', color: '#607d8b'}} disabled={isShuffling}>🖨️ 인쇄</button>
+              <button className="btn-secondary" onClick={handlePrint} style={{borderColor: '#607d8b', color: '#607d8b'}} disabled={isShuffling}>🖨️ 인쇄</button>
               <button className="btn-secondary" onClick={() => setShowExcelModal(true)} style={{borderColor: '#4bc0c0', color: '#4bc0c0'}} disabled={isShuffling}>엑셀 내보내기</button>
               <button className="btn-secondary" onClick={exportPDF} style={{borderColor: '#ff6384', color: '#ff6384'}} disabled={isShuffling}>PDF 저장</button>
               {preShuffleState && !isShuffling && (
@@ -982,6 +1047,8 @@ function App() {
 
             <div className="seat-map-container" id="seat-map-capture" ref={seatMapRef}>
               <div className="grid-wrapper" id="grid-wrapper-capture" style={{ zoom: mapScale }}>
+                {viewMode === 'student' && <div className="glass-panel teacher-desk">교 탁</div>}
+                
                 <div 
                   className="seat-grid"  
                   style={{ 
@@ -989,7 +1056,7 @@ function App() {
                     gridTemplateRows: `repeat(${rows}, 1fr)`
                   }}
                 >
-                  {seats.map(seat => {
+                  {(viewMode === 'student' ? [...seats].reverse() : seats).map(seat => {
                     const isLanded = landedSeatIds.includes(seat.id);
                     const seatClass = [
                       'glass-panel seat',
@@ -1024,7 +1091,7 @@ function App() {
                           }}
                         >
                            <img src={getImageUrl(seat.student)} alt={seat.student.name} className="student-photo" draggable="false" style={getPhotoStyle(45)} />
-                           <span className="student-name" style={{fontSize: '0.75rem', width: '70px'}}>{seat.student.name}</span>
+                           <span className="student-name" style={{fontSize: '0.6rem', width: '70px'}}>{seat.student.name}</span>
                            <button 
                               className="remove-btn" 
                               onClick={(e) => removeFromSeat(e, seat.id)} 
@@ -1040,7 +1107,7 @@ function App() {
                   );})}
                 </div>
                 
-                <div className="glass-panel teacher-desk">교 탁</div>
+                {viewMode !== 'student' && <div className="glass-panel teacher-desk">교 탁</div>}
               </div>
             </div>
           </div>
