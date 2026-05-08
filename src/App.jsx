@@ -1010,18 +1010,41 @@ function App() {
           {/* Right Content Area for Actions & Map */}
           <div className="right-content">
             <div className="glass-panel top-action-bar">
-              <button className="btn-secondary" onClick={toggleTheme} style={{marginRight: 'auto'}} disabled={isShuffling}>
-                {theme === 'dark' ? '☀️ 라이트 모드' : '🌙 다크 모드'}
-              </button>
+              <div className="segmented-control" style={{marginRight: 'auto'}}>
+                <button 
+                  className={`segment-btn ${theme === 'light' ? 'active' : ''}`} 
+                  onClick={() => setTheme('light')} 
+                  disabled={isShuffling}
+                >
+                  ☀️ 라이트
+                </button>
+                <button 
+                  className={`segment-btn ${theme === 'dark' ? 'active' : ''}`} 
+                  onClick={() => setTheme('dark')} 
+                  disabled={isShuffling}
+                >
+                  🌙 다크
+                </button>
+              </div>
               
-              <button 
-                className="btn-secondary" 
-                onClick={() => setViewMode(v => v === 'teacher' ? 'student' : 'teacher')} 
-                disabled={isShuffling}
-                style={{borderColor: '#8e44ad', color: theme === 'dark' ? '#bd93f9' : '#8e44ad'}}
-              >
-                {viewMode === 'teacher' ? '👨‍🏫 교사 뷰' : '🧑‍🎓 학생 뷰'}
-              </button>
+              <div className="segmented-control" style={{borderColor: theme === 'dark' ? 'rgba(189, 147, 249, 0.4)' : 'rgba(142, 68, 173, 0.4)'}}>
+                <button 
+                  className={`segment-btn ${viewMode === 'teacher' ? 'active' : ''}`} 
+                  onClick={() => setViewMode('teacher')} 
+                  disabled={isShuffling}
+                  style={viewMode === 'teacher' ? {color: theme === 'dark' ? '#bd93f9' : '#8e44ad'} : {}}
+                >
+                  👨‍🏫 교사 뷰
+                </button>
+                <button 
+                  className={`segment-btn ${viewMode === 'student' ? 'active' : ''}`} 
+                  onClick={() => setViewMode('student')} 
+                  disabled={isShuffling}
+                  style={viewMode === 'student' ? {color: theme === 'dark' ? '#bd93f9' : '#8e44ad'} : {}}
+                >
+                  🧑‍🎓 학생 뷰
+                </button>
+              </div>
 
               <button className="btn-secondary" onClick={() => setSetupComplete(false)} disabled={isShuffling}>설정 다시하기</button>
               <button className="btn-secondary" onClick={resetSeats} style={{borderColor: '#ffb86c', color: '#ffb86c'}} disabled={isShuffling}>배치 초기화</button>

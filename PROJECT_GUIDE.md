@@ -2,8 +2,8 @@
 
 > **GitHub**: https://github.com/sukminpark/seat-planner (Private)  
 > **프로젝트 경로**: `d:\AI_club\자리배치`  
-> **최종 커밋**: `feat: robust excel student list upload, print optimization, and UI polish`  
-> **마지막 작업일**: 2026-04-20
+> **최종 커밋**: `feat: update theme and view mode toggles to segmented controls`  
+> **마지막 작업일**: 2026-05-08
 
 ---
 
@@ -68,7 +68,7 @@ npx vercel --prod
 - 파일명에서 확장자 제거 → 이름으로 사용 (기존 폴더 선택과 동일 로직)
 
 ### 6. UI/UX
-- **라이트/다크 모드 토글**: CSS Variables 기반 부드러운 전환
+- **모드 전환 토글 (세그먼트 컨트롤)**: 다크/라이트 모드 및 교사/학생 뷰 전환 시 명확한 현재 상태와 선택 가능한 옵션을 보여주는 세그먼트 컨트롤 UI 적용
 - **사이드바 크기 조절**: 드래그로 대기 영역과 배치 영역 비율 변경 (기본 320px)
 - **Ctrl+스크롤 확대/축소**: 자리배치 영역만 CSS zoom 적용, `safe center`로 상단 잘림 방지
 - **마우스 오버 시 X 버튼**: 배치된 학생 제거 버튼은 hover 시에만 표시
