@@ -17,11 +17,57 @@
 - **Libraries**: ExcelJS, jsPDF, html2canvas, JSZip
 - **Deployment**: Vercel
 
-## 개발 환경 설정
+---
+
+## 🚀 처음 오신 분께 (멤버 온보딩)
+
+- 이 프로젝트는 **asgs-ai 조직** 멤버가 함께 만듭니다.
+- 누구나 변경을 제안할 수 있고, `master` 브랜치 머지는 **PR(Pull Request)로만** 진행합니다.
+- GitHub가 처음이어도 괜찮습니다. 아래 흐름대로 따라오시면 됩니다.
+
+## 🤖 AI 에이전트로 작업하는 흐름
+
+1. AI 에이전트에게 **"이 리포지토리를 내 PC에 clone해줘"** 라고 부탁
+   - 주소: `https://github.com/asgs-ai/seat-planner`
+2. **"내 이름으로 새 브랜치를 만들어줘"** (예: `소민/색상-수정`)
+3. 원하는 변경을 자연어로 설명 → AI가 코드 수정 · 테스트 · 커밋 · push까지 수행
+4. AI에게 **"PR을 만들어줘"** 라고 부탁
+5. 생성된 PR 링크를 팀 메신저에 공유 → 리뷰 후 머지
+
+### 작업 규칙 (꼭 지켜주세요)
+- ❌ `master` 브랜치에 **직접 push 금지** — 반드시 PR 경유
+- ❌ `git push --force` **금지** (`master`는 절대, 다른 브랜치도 가급적)
+- ✅ 브랜치 이름은 `이름/작업내용` 형태 (예: `민준/사진업로드-버그`)
+- ✅ 한 PR = 한 가지 일 (작게 자르기)
+- ✅ 모르면 묻기 — 부끄러운 질문은 없습니다
+
+## 🆘 도움 받을 곳
+
+- **궁금한 점·막힌 부분:** **경기도교육청 메신저**로 편하게 질문
+- **코드/사용법 질문:** AI 에이전트에게 먼저 물어보기 → 그래도 막히면 경기도교육청 메신저
+- **권한·접근 문제(초대 못 받음, push 안 됨 등):** @sukminpark (경기도교육청 메신저)
+- **버그·기능 제안:** 메신저로 공유 후, GitHub Issues에 기록
+
+## 💻 (선택) 직접 명령으로 작업하실 분
+
 ```bash
+git clone https://github.com/asgs-ai/seat-planner.git
+cd seat-planner
 npm install
 npm run dev
 ```
+
+브랜치 작업:
+```bash
+git switch -c 본인이름/작업이름
+# 작업 후
+git add .
+git commit -m "변경 내용 설명"
+git push -u origin 본인이름/작업이름
+gh pr create
+```
+
+---
 
 ## 라이선스
 개인 및 교육용으로 자유롭게 사용 가능합니다.
